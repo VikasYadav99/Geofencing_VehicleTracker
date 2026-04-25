@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Alert App Live Feed</title>
+  <style>
+    :root {
+      --bg: #f7f8fb;
+      --surface: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --entry: #065f46;
+      --exit: #92400e;
+      --border: #e5e7eb;
+      --accent: #0f766e;
+    }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", "Ubuntu", sans-serif;
+      color: var(--text);
+      background: radial-gradient(circle at top right, #dbeafe 0%, var(--bg) 45%);
+    }
+    .wrap {
+      max-width: 980px;
+      margin: 24px auto;
+      padding: 0 16px;
+    }
+    .header {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: 0 8px 25px rgba(15, 23, 42, 0.06);
+    }
+    .status {
+      font-size: 14px;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+    .dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      margin-right: 6px;
+      background: #9ca3af;
+    }
+    .dot.connected { background: #16a34a; }
+    .dot.disconnected { background: #ef4444; }
+    .list {
+      margin-top: 14px;
+      display: grid;
+      gap: 12px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 6px solid var(--accent);
+      border-radius: 12px;
+      padding: 14px;
+      box-shadow: 0 8px 25px rgba(15, 23, 42, 0.04);
+    }
+    .card.entry { border-left-color: var(--entry); }
+    .card.exit { border-left-color: var(--exit); }
+    .meta {
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 8px;
+      font-size: 14px;
+    }
+    .empty {
+      margin-top: 16px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <h1>Live Geofence Alerts</h1>
+      <div class="status"><span id="dot" class="dot disconnected"></span><span id="status">Connecting...</span></div>
+    </div>
+    <div id="list" class="list"></div>
+    <div id="empty" class="empty">Waiting for alerts...</div>
+  </div>
+
+  <script>
+    const list = document.getElementById("list");
+    const empty = document.getElementById("empty");
+    const statusEl = document.getElementById("status");
+    const dot = document.getElementById("dot");
+
+    function wsURL() {
+      const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+      return `${protocol}//${window.location.host}/ws/alerts`;
+    }
+
+    function setStatus(connected, text) {
+      statusEl.textContent = text;
+      dot.className = connected ? "dot connected" : "dot disconnected";
+    }
+
+    function appendAlert(event) {
+      empty.style.display = "none";
+      const card = document.createElement("div");
+      card.className = `card ${event.event_type || ""}`;
+
+      const t = new Date(event.timestamp);
+      const time = isNaN(t.getTime()) ? event.timestamp : t.toLocaleString();
+
+      card.innerHTML = `
+        <div class="meta">${event.event_id} • ${event.event_type} • ${time}</div>
+        <div class="grid">
+          <div><strong>Vehicle</strong><br>${event.vehicle?.vehicle_number || "-"} (${event.vehicle?.vehicle_id || "-"})</div>
+          <div><strong>Driver</strong><br>${event.vehicle?.driver_name || "-"}</div>
+          <div><strong>Geofence</strong><br>${event.geofence?.geofence_name || "-"} (${event.geofence?.category || "-"})</div>
+          <div><strong>Location</strong><br>${event.location?.latitude ?? "-"}, ${event.location?.longitude ?? "-"}</div>
+        </div>
+      `;
+
+      list.prepend(card);
+      if (list.childElementCount > 100) {
+        list.removeChild(list.lastChild);
+      }
+    }
+
+    function connect() {
+      const socket = new WebSocket(wsURL());
+      setStatus(false, "Connecting...");
+
+      socket.onopen = () => setStatus(true, "Connected");
+
+      socket.onmessage = (msg) => {
+        try {
+          appendAlert(JSON.parse(msg.data));
+        } catch {
+          console.warn("Invalid alert payload", msg.data);
+        }
+      };
+
+      socket.onclose = () => {
+        setStatus(false, "Disconnected. Reconnecting in 2s...");
+        setTimeout(connect, 2000);
+      };
+
+      socket.onerror = () => socket.close();
+    }
+
+    connect();
+  </script>
+</body>
+</html>

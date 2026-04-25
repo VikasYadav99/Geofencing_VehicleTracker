@@ -1,0 +1,72 @@
+version: "3.8"
+
+services:
+    db-server:
+        image: postgres:alpine
+        container_name: db-server
+        environment:
+            POSTGRES_USER: admin
+            POSTGRES_PASSWORD: password
+            POSTGRES_DB: geofence_db
+        ports:
+            - "5432:5432"
+    geofence-backend:
+        image: vikas31415926/geofence-backend:1.0
+        container_name: geofence-backend
+        environment:
+            DB_HOST: db-server
+            DB_PORT: 5432
+            DB_USER: admin
+            DB_PASSWORD: password
+            DB_NAME: geofence_db
+            KAFKA_BROKERS: geofence-kafka:9092
+            KAFKA_TOPIC: geofence-events
+        ports:
+            - "8080:8080"
+        depends_on:
+            - db-server
+            - kafka
+    geofence-frontend:
+        image: vikas31415926/geofence-frontend:1.0
+        container_name: geofence-frontend
+        ports:
+            - "5143:80"
+        depends_on:
+            - geofence-backend
+    geofence-alert:
+        image: vikas31415926/geofence-alert:latest
+        container_name: geofence-alert
+        environment:
+            DB_HOST: db-server
+            DB_PORT: 5432
+            DB_USER: admin
+            DB_PASSWORD: password
+            DB_NAME: geofence_db
+            KAFKA_BROKERS: geofence-kafka:9092
+            KAFKA_TOPIC: geofence-events
+            KAFKA_GROUP_ID: alert-app-consumer
+        ports:
+            - "8081:8081"
+        depends_on:
+            - db-server
+            - kafka
+    kafka:
+        image: redpandadata/redpanda:v24.2.8
+        container_name: geofence-kafka
+        command:
+            - redpanda
+            - start
+            - --overprovisioned
+            - --smp
+            - "1"
+            - --memory
+            - 1G
+            - --reserve-memory
+            - 0M
+            - --node-id
+            - "0"
+            - --check=false
+            - --kafka-addr
+            - PLAINTEXT://0.0.0.0:9092
+            - --advertise-kafka-addr
+            - PLAINTEXT://geofence-kafka:9092
